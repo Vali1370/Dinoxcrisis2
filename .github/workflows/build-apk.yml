@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "dino-crisis-2-jungle-protocol.zip"
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: read
