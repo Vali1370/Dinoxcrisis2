@@ -47,7 +47,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools, platforms;android-35, build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           accept-android-sdk-licenses: true
 
       - name: Install web and Capacitor dependencies
@@ -72,6 +72,39 @@ jobs:
           }
           EOF
           npx cap add android
+
+      - name: Generate Dino Crisis 2 launcher icons
+        working-directory: app
+        run: |
+          npm install --no-save --no-audit --no-fund sharp
+          node --input-type=module <<'EOF'
+          import sharp from 'sharp';
+          import { mkdir } from 'node:fs/promises';
+          const source = '../assets/dino-crisis-2-launcher.svg';
+          const res = 'android/app/src/main/res';
+          for (const [density, size] of [['mdpi',48],['hdpi',72],['xhdpi',96],['xxhdpi',144],['xxxhdpi',192]]) {
+            const dir = `${res}/mipmap-${density}`;
+            await mkdir(dir,{recursive:true});
+            await sharp(source).resize(size,size).png().toFile(`${dir}/ic_launcher.png`);
+            await sharp(source).resize(size,size).png().toFile(`${dir}/ic_launcher_round.png`);
+          }
+          await mkdir(`${res}/drawable-nodpi`,{recursive:true});
+          await sharp(source).resize(432,432).png().toFile(`${res}/drawable-nodpi/ic_launcher_foreground.png`);
+          await mkdir(`${res}/mipmap-anydpi-v26`,{recursive:true});
+          await mkdir(`${res}/values`,{recursive:true});
+          EOF
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background"/>
+            <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources><color name="ic_launcher_background">#101D1B</color></resources>
+          EOF
 
       - name: Build web game
         working-directory: app
