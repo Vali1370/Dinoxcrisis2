@@ -1,0 +1,95 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "dino-crisis-2-jungle-protocol.zip"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify source archive
+        run: |
+          test -f dino-crisis-2-jungle-protocol.zip || {
+            echo "::error::Upload dino-crisis-2-jungle-protocol.zip to the repository root first."
+            exit 1
+          }
+
+      - name: Extract game source
+        run: |
+          mkdir -p app
+          unzip -q dino-crisis-2-jungle-protocol.zip -d app
+          test -f app/package.json
+          test -f app/index.html
+          test -d app/src/game
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web and Capacitor dependencies
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          npm install @capacitor/core@^8 @capacitor/android@^8 --no-audit --no-fund
+          npm install --save-dev @capacitor/cli@^8 --no-audit --no-fund
+
+      - name: Configure Capacitor Android wrapper
+        working-directory: app
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.vali1370.dinocrisis2.jungleprotocol",
+            "appName": "Dino Crisis 2 - Jungle Protocol",
+            "webDir": "dist",
+            "backgroundColor": "#090d0a",
+            "android": {
+              "allowMixedContent": false
+            }
+          }
+          EOF
+          npx cap add android
+
+      - name: Build web game
+        working-directory: app
+        run: npm run build
+
+      - name: Sync game into Android project
+        working-directory: app
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: app/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dino-crisis-2-jungle-protocol-debug-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
